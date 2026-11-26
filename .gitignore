@@ -1,0 +1,5 @@
+# Private setup notes (server names, account, token handling)
+CLAUDE.md
+# The rclone binary is downloaded by each user for their own device
+bin/
+dist/
