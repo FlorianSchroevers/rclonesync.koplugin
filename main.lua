@@ -428,15 +428,28 @@ function RcloneSync:installRclone()
 end
 
 function RcloneSync:setupCheck()
-    local rclone = self:rclone()
-    local lines = {
-        T(_("rclone: %1"), rclone or _("not found")),
-        T(_("rclone.conf: %1"), lfs.attributes(CONFIG, "mode") == "file"
-            and T(_("found (%1 remote(s))"), #listRemotes()) or _("not found")),
-        T(_("Settings folder: %1"), abs(STATE_DIR)),
-        "",
-        self:problem() or _("Ready to sync."),
+    local rclone = self:rclone() or _("not found")
+
+    local config = _("not found")
+    if lfs.attributes(CONFIG, "mode") == "file" then
+        config = T(_("found, %1 remote(s)"), #listRemotes())
+    end
+
+    local status = self:problem() or _("Ready to sync.")
+
+    -- Label on its own line, value indented below it: paths are long and wrap on small screens.
+    local entries = {
+        { _("rclone"), rclone },
+        { _("rclone.conf"), config },
+        { _("Settings folder"), abs(STATE_DIR) },
     }
+    local lines = {}
+    for _i, entry in ipairs(entries) do
+        table.insert(lines, entry[1] .. ":")
+        table.insert(lines, "    " .. entry[2])
+    end
+    table.insert(lines, "")
+    table.insert(lines, status)
     show(table.concat(lines, "\n"))
 end
 
