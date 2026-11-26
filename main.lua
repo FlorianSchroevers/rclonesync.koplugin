@@ -261,27 +261,25 @@ end
 
 function RcloneSync:editText(args)
     local dialog
+    local function done(action)
+        return function()
+            action(dialog:getInputText())
+            UIManager:close(dialog)
+            if args.touchmenu then args.touchmenu:updateItems() end
+        end
+    end
+    local row = {
+        { text = _("Cancel"), id = "close", callback = function() UIManager:close(dialog) end },
+    }
+    if args.on_delete then
+        table.insert(row, { text = _("Delete"), callback = done(args.on_delete) })
+    end
+    table.insert(row, { text = _("Save"), is_enter_default = true, callback = done(args.on_save) })
     dialog = InputDialog:new{
         title = args.title,
         description = args.description,
         input = args.input or "",
-        allow_newline = args.multiline,
-        buttons = {{
-            {
-                text = _("Cancel"),
-                id = "close",
-                callback = function() UIManager:close(dialog) end,
-            },
-            {
-                text = _("Save"),
-                is_enter_default = not args.multiline,
-                callback = function()
-                    args.on_save(dialog:getInputText())
-                    UIManager:close(dialog)
-                    if args.touchmenu then args.touchmenu:updateItems() end
-                end,
-            },
-        }},
+        buttons = { row },
     }
     UIManager:show(dialog)
     dialog:onShowKeyboard()
@@ -321,20 +319,63 @@ function RcloneSync:editDestination(touchmenu)
     })
 end
 
-function RcloneSync:editExcludes(touchmenu)
+-- Exclude patterns are edited as a list of menu items (one per pattern), because typing several
+-- lines into one input box is awkward with an e-reader keyboard.
+function RcloneSync:excludesMenu()
+    local items = {}
+    -- TouchMenu keeps showing this same table, so it is refilled in place after every change.
+    local function refill()
+        for i = #items, 1, -1 do items[i] = nil end
+        local excludes = self:excludes()
+        table.insert(items, {
+            text = _("Add pattern…"),
+            keep_menu_open = true,
+            help_text = _("rclone filter patterns. Matching files are never downloaded or deleted. Examples: *.sdr/**   *.pdf   Comics/**"),
+            callback = function(touchmenu) self:editExclude(nil, refill, touchmenu) end,
+            separator = true,
+        })
+        for i, pattern in ipairs(excludes) do
+            table.insert(items, {
+                text = pattern,
+                keep_menu_open = true,
+                callback = function(touchmenu) self:editExclude(i, refill, touchmenu) end,
+                separator = i == #excludes,
+            })
+        end
+        table.insert(items, {
+            text = T(_("Reset to default (%1)"), table.concat(DEFAULT_EXCLUDES, " ")),
+            keep_menu_open = true,
+            callback = function(touchmenu)
+                save("excludes", nil)
+                refill()
+                touchmenu:updateItems()
+            end,
+        })
+    end
+    refill()
+    return items
+end
+
+-- Edits pattern number `index`, or adds a new one if `index` is nil.
+function RcloneSync:editExclude(index, refill, touchmenu)
+    local list = {}
+    for i, pattern in ipairs(self:excludes()) do list[i] = pattern end
     self:editText{
-        title = _("Exclude patterns"),
-        description = _("One rclone filter pattern per line. Matching files are never downloaded or deleted.\nDefault: *.sdr/** (KOReader reading progress and highlights)."),
-        input = table.concat(self:excludes(), "\n"),
-        multiline = true,
+        title = index and _("Edit exclude pattern") or _("Add exclude pattern"),
+        description = _("An rclone filter pattern, for example *.pdf or Comics/**\n*.sdr/** keeps KOReader's reading progress and highlights safe."),
+        input = index and list[index] or "",
         touchmenu = touchmenu,
-        on_save = function(text)
-            local list = {}
-            for line in text:gmatch("[^\n]+") do
-                line = util.trim(line)
-                if line ~= "" then table.insert(list, line) end
-            end
+        on_delete = index and function()
+            table.remove(list, index)
             save("excludes", list)
+            refill()
+        end,
+        on_save = function(text)
+            text = util.trim(text)
+            if text == "" then return end
+            if index then list[index] = text else table.insert(list, text) end
+            save("excludes", list)
+            refill()
         end,
     }
 end
@@ -491,8 +532,7 @@ function RcloneSync:settingsMenu()
         },
         {
             text_func = function() return T(_("Exclude patterns (%1)"), #self:excludes()) end,
-            keep_menu_open = true,
-            callback = function(touchmenu) self:editExcludes(touchmenu) end,
+            sub_item_table_func = function() return self:excludesMenu() end,
         },
         {
             text_func = function()

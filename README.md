@@ -44,7 +44,7 @@ It needs `curl` or `wget`, `unzip` and `sha256sum`, which are all present on Kin
 | Destination | KOReader home folder | |
 | Mode | copy | Mirror runs `rclone sync`, which deletes extra local files. It refuses to run if KOReader or its settings are inside the destination folder. |
 | Sync automatically | on | Runs on Wi-Fi connect and at startup. |
-| Exclude patterns | `*.sdr/**` | One [rclone filter](https://rclone.org/filtering/) pattern per line. In both modes, excluded files are never downloaded or deleted. |
+| Exclude patterns | `*.sdr/**` | A list of [rclone filter](https://rclone.org/filtering/) patterns: add, edit or delete them one at a time. In both modes, excluded files are never downloaded or deleted. |
 | Extra rclone flags | none | Split on spaces, for example `--transfers 2 --bwlimit 1M`. |
 
 Everything the plugin keeps is in `koreader/settings/rclonesync/`: `settings.lua`, `rclone.conf`, the
