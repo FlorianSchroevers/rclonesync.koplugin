@@ -5,6 +5,8 @@ A KOReader plugin that keeps a local folder (for example your books folder) in s
 and the rest. It runs rclone in the background, so KOReader stays usable while it syncs.
 
 - Syncs when Wi-Fi connects (at most once every 5 minutes), when KOReader starts (if online), and on demand.
+  An automatic sync waits until the connection has lasted 10 seconds and is skipped while the device is
+  going to sleep, so a connection that only comes up briefly doesn't end in an error message.
 - **Copy** mode (the default) downloads new and changed files and never deletes anything.
   **Mirror** mode also deletes local files that were removed from the remote.
 - KOReader's `*.sdr` folders (reading progress, highlights) are excluded by default, so a sync never
@@ -43,7 +45,7 @@ It needs `curl` or `wget`, `unzip` and `sha256sum`, which are all present on Kin
 | Source | none | `remote:path`. The settings dialog lists the remotes found in `rclone.conf`. |
 | Destination | KOReader home folder | |
 | Mode | copy | Mirror runs `rclone sync`, which deletes extra local files. It refuses to run if KOReader or its settings are inside the destination folder. |
-| Sync automatically | on | Runs on Wi-Fi connect and at startup. |
+| Sync automatically | on | Runs on Wi-Fi connect and at startup. If the network drops during an automatic sync, it is retried at the next connection without an error message. |
 | Exclude patterns | `*.sdr/**` | A list of [rclone filter](https://rclone.org/filtering/) patterns: add, edit or delete them one at a time. In both modes, excluded files are never downloaded or deleted. |
 | Extra rclone flags | none | Split on spaces, for example `--transfers 2 --bwlimit 1M`. |
 
