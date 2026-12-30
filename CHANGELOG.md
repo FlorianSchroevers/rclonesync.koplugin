@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Automatic syncs no longer fail with "rclone exit 1" when Wi-Fi is only up for a moment, as happens
+  around sleep and wake when another plugin switches it on and off again. An automatic sync now waits
+  until the connection has lasted 10 seconds and is skipped while the device is going to sleep.
+- An automatic sync that fails because the network went away no longer shows an error message, and
+  no longer blocks the next attempt for 5 minutes. Failures while online are reported as before.
+
 ## 1.0.0
 
 First release.

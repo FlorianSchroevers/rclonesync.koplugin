@@ -27,10 +27,11 @@ local T = ffiUtil.template
 local STATE_DIR = DataStorage:getSettingsDir() .. "/rclonesync"
 local CONFIG = STATE_DIR .. "/rclone.conf"
 local MIN_INTERVAL = 300 -- seconds between automatic syncs
+local SETTLE_DELAY = 10 -- seconds a connection must have lasted before an automatic sync starts
 local DEFAULT_EXCLUDES = { "*.sdr/**" }
 
 -- Shared by every instance (FileManager and ReaderUI each load the plugin).
-local state = { running = false, last_auto = 0, last_result = nil }
+local state = { running = false, last_auto = 0, last_result = nil, suspending = false }
 local settings
 
 local function S()
@@ -91,9 +92,7 @@ function RcloneSync:init()
     self.plugin_dir = abs(self.path)
     self.ui.menu:registerToMainMenu(self)
     if self.ui.file_chooser and self:autoEnabled() then
-        UIManager:scheduleIn(5, function()
-            if NetworkMgr:isOnline() then self:run(false) end
-        end)
+        self:scheduleAuto(5)
     end
 end
 
@@ -233,7 +232,13 @@ function RcloneSync:poll(manual, dry_run, waited)
         end
     end
     local text
-    if rc ~= 0 then
+    if rc ~= 0 and not manual and not NetworkMgr:isOnline() then
+        -- The network went away under an automatic sync (the device went to sleep, or something
+        -- else switched Wi-Fi off). Nothing the user can act on: stay quiet and let the next
+        -- connection try again instead of waiting out MIN_INTERVAL.
+        logger.info("RcloneSync: automatic sync failed while offline, rclone exit", rc)
+        state.last_auto = 0
+    elseif rc ~= 0 then
         text = T(_("rclone sync failed (rclone exit %1). See rclone sync → Last sync."), rc)
     elseif copied + deleted > 0 then
         text = T(_("rclone sync: %1 new/updated, %2 removed."), copied, deleted)
@@ -243,11 +248,35 @@ function RcloneSync:poll(manual, dry_run, waited)
     if text then show(text, rc ~= 0 and 5 or 3) end
 end
 
+-- Starts an automatic sync after `delay` seconds, if it still makes sense by then.
+-- Wi-Fi can come up for only a few seconds: other plugins switch it on to push something
+-- when the device goes to sleep and off again when they are done, and a restored connection
+-- may be dropped right after wake. A sync started in that window fails with "rclone exit 1".
+function RcloneSync:scheduleAuto(delay)
+    UIManager:scheduleIn(delay, function()
+        if state.suspending or state.running then return end
+        if os.time() - state.last_auto < MIN_INTERVAL then return end
+        if not NetworkMgr:isOnline() then
+            logger.info("RcloneSync: automatic sync skipped, no longer online")
+            return
+        end
+        self:run(false)
+    end)
+end
+
 function RcloneSync:onNetworkConnected()
     if not self:autoEnabled() then return end
     if os.time() - state.last_auto < MIN_INTERVAL then return end
-    -- Give the connection a moment to settle (DNS, captive checks).
-    UIManager:scheduleIn(3, function() self:run(false) end)
+    -- Give the connection time to settle (DNS, captive checks) and to prove it is staying.
+    self:scheduleAuto(SETTLE_DELAY)
+end
+
+function RcloneSync:onSuspend()
+    state.suspending = true
+end
+
+function RcloneSync:onResume()
+    state.suspending = false
 end
 
 function RcloneSync:showLog(title, path, header)
